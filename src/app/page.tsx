@@ -21,11 +21,29 @@ export default async function Home() {
     .eq('id', user.id)
     .single();
 
+  // If the user has a session but no profile, it's likely a new user.
+  // The handle_new_user trigger should create a profile.
+  // If it's still null, we'll wait a moment and refetch.
   if (!profile) {
-    // This case might happen if the handle_new_user trigger fails.
-    // We'll sign out the user and redirect to login.
-    await supabase.auth.signOut();
-    return redirect('/login');
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    const { data: refetchedProfile } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .single();
+
+    if (!refetchedProfile) {
+      // If profile is still not there, something is wrong.
+      // Signing out to avoid an inconsistent state.
+      await supabase.auth.signOut();
+      return redirect('/login');
+    }
+    
+    return <ChatClient 
+      user={user as User} 
+      profile={refetchedProfile as Profile} 
+      initialMessages={[]} 
+    />
   }
 
   const { data: messages } = await supabase
